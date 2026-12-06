@@ -43,12 +43,24 @@ CÓMO SE RELLENA
    Para devolver las 100 primeras filas por importe, Oracle no necesita ordenar el millón entero: con un TOP-N (SORT ORDER BY STOPKEY) va guardando solo las 100 mejores mientras lee, así que el área de trabajo necesita KB (en mi `observar`, 0,0 MB óptimos). El informe completo tiene que ordenar todas las filas antes de devolver la primera, y eso pedía 48 MB. Con 1 MB de SORT_AREA_SIZE no cabía y se fue a TEMP (`20261206T224651Z_C04_observar.txt`). Reducir antes de ordenar vale más que dar más memoria.
 
 ## Parte D · C07 · EXPLAIN PLAN frente al plan real
+
 1. Copia el predicado que delata el problema en el plan real y explica de dónde sale.
+
+   En el plan real de DISPLAY_CURSOR (SQL_ID `0dbx7196jdajy`, plan 2571571058) aparece `2 - filter(TO_NUMBER("CODIGO_POSTAL")=:B1)` sobre un TABLE ACCESS FULL de PEDIDO (`20261206T224858Z_C07_diagnosticar.txt`). La V1 de la web manda el código postal como NUMBER (variable capturada `:B1 (NUMBER): 30038`), pero la columna es VARCHAR2(5). Para comparar, Oracle convierte la columna en cada fila con TO_NUMBER, y una columna envuelta en una función ya no puede usar el índice IX_T6_PED_CP.
+
 2. Lecturas y p95 de V1 y V2. ¿Por qué EXPLAIN PLAN no lo vio?
 
+   V1 hacía 5259 lecturas por búsqueda con un p95 de 67,8 ms; V2, que pasa el código postal como texto, hace 95 lecturas y tiene un p95 de 1,5 ms con INDEX RANGE SCAN (`20261206T224901Z_C07_validar.txt`). EXPLAIN PLAN no ejecuta la sentencia ni conoce el tipo de la variable: trata `:cp` como texto, por eso predijo `access("CODIGO_POSTAL"=:CP)` con el índice y coste 94 (`20261206T224857Z_C07_entender.txt`). El plan real solo lo da DISPLAY_CURSOR.
+
 ## Parte D · C08 · E-Rows frente a A-Rows
+
 1. Estimación y filas reales antes y después del grupo de columnas. ¿En qué línea del plan se separan por primera vez?
+
+   Antes, la línea 3 (TABLE ACCESS BY INDEX ROWID BATCHED de CLIENTE, con el filtro `COMUNIDAD='COM09'`) estimaba 3 filas y salieron 56; por encima se arrastraba el error: 30 estimadas frente a 599 reales en el NESTED LOOPS de la línea 2 (`20261206T224905Z_C08_diagnosticar.txt`). La línea 4 (índice por ciudad) estimaba bien, 50 frente a 56, así que la primera que se separa es la 3. Con el grupo de columnas (CIUDAD, COMUNIDAD) la línea 3 estima 50 frente a 56 y la línea 2, 500 frente a 599 (`20261206T224908Z_C08_solucionar.txt`, `20261206T224909Z_C08_validar.txt`).
+
 2. ¿Por qué el optimizador multiplicaba mal las dos selectividades?
+
+   Sin más información, el optimizador supone que las columnas son independientes y multiplica sus selectividades: 100 000 × 1/2000 × 1/17 ≈ 2,9 clientes (`20261206T224905Z_C08_entender.txt`). Pero ciudad y comunidad están correlacionadas: cada ciudad pertenece a una sola comunidad (MAX_COMUNIDADES_POR_CIUDAD = 1), así que el filtro de comunidad no quita nada una vez filtrada la ciudad. El grupo de columnas crea una columna virtual oculta (`SYS_STUBJHRJ63BYYQ61EBQAQU2TM_`) que cuenta las combinaciones reales: 2000 (`20261206T224910Z_C08_observar.txt`).
 
 ## Parte E · C12 · Estadísticas obsoletas
 1. Filas según las estadísticas y reales; método de unión y lecturas antes y después.
