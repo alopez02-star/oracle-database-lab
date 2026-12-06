@@ -1,0 +1,15 @@
+== EVIDENCIA alumno=E041 hora=2026-12-06T22:46:50Z origen=t6/C04_validar
+== EVIDENCIA contenedor=7c9cc2a9369b dbid=1518998245 arranque=2026-12-06T22:42:13 scn=2118342
+
+SYS@FREE> ALTER SESSION SET CONTAINER = FREEPDB1;
+
+Session altered.
+
+SYS@FREE> SET ECHO OFF FEEDBACK OFF
+
+RESULTADO
+--------------------------------------------------------------------------------------------------------------
+OK    Sin disparador heredado que fuerce WORKAREA_SIZE_POLICY = MANUAL
+OK    El informe de 100 filas no toca TEMP (0 bloques)
+OK    Tiempo: 120 ms frente a 3100 ms del informe heredado
+OK    La ordenación del TOP 100 se resolvió en memoria (OPTIMAL)

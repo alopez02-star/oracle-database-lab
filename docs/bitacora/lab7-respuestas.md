@@ -23,12 +23,24 @@ CÓMO SE RELLENA
    Con mis medias (`20261206T224537Z_C01_observar.txt`): 1 sesión, 6,0 llamadas/s × 0,1606 s = 0,96 ≈ 1; 2 sesiones, 11,5 × 0,1726 s = 1,98 ≈ 2; 8 sesiones, 11,5 × 0,6797 s = 7,82 ≈ 8. Se cumple en las tres. Con 8 el throughput no sube respecto a 2, así que para mantener 8 sesiones ocupadas solo puede crecer R: la latencia media pasa de 173 a 680 ms.
 
 ## Parte C · C03 · Literales y análisis completos
+
 1. Análisis completos y tiempo con literales, con variables de enlace y con CURSOR_SHARING = FORCE (tus cifras).
+
+   Con literales, las 5000 fichas tardaron 3590 ms (0,72 ms por ficha) con 5053 análisis completos, y el 87 % del tiempo de la sesión fue analizar (`20261206T224635Z_C03_diagnosticar.txt`). Con variables de enlace bajó a 210 ms (0,042 ms por ficha) y 31 análisis completos (`20261206T224636Z_C03_solucionar.txt`). Con CURSOR_SHARING = FORCE y el mismo código de literales salieron 290 ms y 28 análisis completos (`20261206T224639Z_C03_observar.txt`). Las variables de enlace son 17 veces más rápidas que los literales.
+
 2. ¿Por qué FORCE es un puente y no la solución? ¿Qué ve el DBA en V$SQL que lo delata (FORCE_MATCHING_SIGNATURE)?
 
+   FORCE no arregla la aplicación: Oracle reescribe cada literal como una variable del sistema (`:"SYS_B_0"`, un único SQL_ID con 5000 ejecuciones en mi `observar`). Pero lo hace con todos los literales, también con los que el optimizador necesita para estimar bien la selectividad, y esconde el defecto, que sigue en el código. Se pone como parche documentado y se quita cuando llega la versión con variables. El DBA lo detecta en V$SQL porque muchos SQL_ID distintos, cada uno con una ejecución, comparten la misma FORCE_MATCHING_SIGNATURE: en mi caso, 522 SQL_ID con la firma 14573098645096361820 (`20261206T224635Z_C03_diagnosticar.txt`).
+
 ## Parte C · C04 · El informe que se desborda a TEMP
+
 1. Bloques de TEMP, tipo de pasada y tiempo del informe antes y después. ¿Qué hacía el disparador de logon?
+
+   Antes, el ranking de 1 000 000 de pedidos tardó 3100 ms y escribió y leyó 5456 bloques de TEMP (42,6 MB), en una pasada (1 PASS): necesitaba 48 MB y solo usó unos 1016 KB (`20261206T224646Z_C04_diagnosticar.txt`). Después, el informe completo con la PGA automática tardó 870 ms sin TEMP, y el TOP 100 tardó 120 ms, también con 0 bloques y en OPTIMAL (`20261206T224649Z_C04_solucionar.txt`, `20261206T224650Z_C04_validar.txt`). El disparador de logon `T6.C04_LEGADO`, de una versión antigua de la herramienta, ponía en cada sesión de T6_INF `WORKAREA_SIZE_POLICY = MANUAL` y `SORT_AREA_SIZE = 1 MB`, y así anulaba la PGA automática.
+
 2. ¿Por qué el TOP 100 cabe en memoria y el informe completo no?
+
+   Para devolver las 100 primeras filas por importe, Oracle no necesita ordenar el millón entero: con un TOP-N (SORT ORDER BY STOPKEY) va guardando solo las 100 mejores mientras lee, así que el área de trabajo necesita KB (en mi `observar`, 0,0 MB óptimos). El informe completo tiene que ordenar todas las filas antes de devolver la primera, y eso pedía 48 MB. Con 1 MB de SORT_AREA_SIZE no cabía y se fue a TEMP (`20261206T224651Z_C04_observar.txt`). Reducir antes de ordenar vale más que dar más memoria.
 
 ## Parte D · C07 · EXPLAIN PLAN frente al plan real
 1. Copia el predicado que delata el problema en el plan real y explica de dónde sale.
