@@ -11,8 +11,16 @@ CÓMO SE RELLENA
 
 ## Parte B · C01 · Más sesiones no es más rendimiento
 1. ¿Cuántas llamadas por segundo y qué p95 tuviste con 1, 2 y 8 sesiones? ¿Qué número de sesiones recomiendas y por qué?
+
+   Con 1 sesión tuve 6,0 llamadas/s y un p95 de 179,4 ms; con 8 sesiones, 11,5 llamadas/s y un p95 de 1166 ms (`20261206T224452Z_C01_entender.txt`). Con 2 sesiones saqué las mismas 11,5 llamadas/s que con 8, pero con un p95 de 205 ms (`20261206T224536Z_C01_validar.txt`). Recomiendo un pool de 2 sesiones, igual a CPU_COUNT = 2 (`20261206T224453Z_C01_diagnosticar.txt`): con 8 no se atiende ni una llamada más y la latencia se multiplica por casi 6, porque las 6 sesiones de más solo hacen cola.
+
 2. ¿Qué evento domina con 8 sesiones y qué significa en Oracle Free?
+
+   Con 8 sesiones domina `resmgr:cpu quantum`, con 237 de 322 muestras de ASH (73,6 %); solo 85 muestras (26,4 %) estaban en CPU. El AAS fue 7,8 frente a CPU_COUNT = 2 (`20261206T224453Z_C01_diagnosticar.txt`). Es la espera de turno de CPU que pone el gestor de recursos: Oracle Free limita la instancia a 2 CPU, así que lo que pasa de 2 sesiones activas espera su turno. No es trabajo, es cola.
+
 3. Comprueba la ley de Little (N = X · R) con tus tres medidas.
+
+   Con mis medias (`20261206T224537Z_C01_observar.txt`): 1 sesión, 6,0 llamadas/s × 0,1606 s = 0,96 ≈ 1; 2 sesiones, 11,5 × 0,1726 s = 1,98 ≈ 2; 8 sesiones, 11,5 × 0,6797 s = 7,82 ≈ 8. Se cumple en las tres. Con 8 el throughput no sube respecto a 2, así que para mantener 8 sesiones ocupadas solo puede crecer R: la latencia media pasa de 173 a 680 ms.
 
 ## Parte C · C03 · Literales y análisis completos
 1. Análisis completos y tiempo con literales, con variables de enlace y con CURSOR_SHARING = FORCE (tus cifras).
