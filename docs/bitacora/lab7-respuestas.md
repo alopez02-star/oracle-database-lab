@@ -93,12 +93,24 @@ CÓMO SE RELLENA
    Al cambiar el canal de 20 000 pedidos se generaron 9008 KB de redo sin el índice, 10 406 KB con el índice INVISIBLE y otros 10 406 KB con él VISIBLE (`20261206T225026Z_C14_observar.txt`). Un índice invisible cuesta lo mismo al escribir que uno visible: el optimizador no lo usa, pero cada DML lo mantiene igual. Invisible quiere decir sin riesgo para los planes, no gratis. Con eso se demuestra que el índice tiene un coste en escritura (unos 1,4 MB más de redo en esta prueba) que hay que medir antes de publicarlo.
 
 ## Parte F · C17 · INC-604 con AWR, ASH y ADDM
+
 1. SLI y SLO; p95 antes y después; instantáneas AWR que usaste.
+
+   El SLI es la latencia p95 de la búsqueda de pedidos por código postal, medida en T6.APP_LOG; el SLO, p95 < 20 ms. Antes, con la V1 en producción y 3 sesiones durante 120 s, hubo 3909 búsquedas con p50 de 59 ms y p95 de 82 ms: INCUMPLE (`20261206T231052Z_C17_entender.txt`). Después, con la V2 y la misma carga, 32 130 búsquedas y p95 de 1,02 ms (`20261206T231306Z_C17_validar.txt`). Para la V1 usé el intervalo AWR entre las instantáneas 14 (23:08:46) y 15 (23:10:49), que cubre justo la carga; la V2 se midió en otro intervalo igual (16 y 17 en T6.C17_SNAP). Es mi tercera pasada de C17: en las dos primeras validar dio FALLO en la línea base y en el índice porque el cursor ya no estaba en V$SQL al terminar la carga, y la guía manda repetir.
+
 2. ¿Qué dijeron ASH, AWR y ADDM, y qué no podían decirte? ¿Cuál fue el ÚNICO cambio?
 
+   ASH dijo quién y en qué: la acción C17_V1 con el SQL_ID `0dbx7196jdajy`, 249 muestras en CPU y 31 en `resmgr:cpu quantum`. AWR dijo qué SQL pesaba en el intervalo 14 → 15: ese mismo, con 3885 ejecuciones, 271,7 s y 5255 lecturas por ejecución. ADDM lo cuantificó: 323 s de DB time, 2,63 sesiones activas, «Top SQL Statements» con el 83,33 % de la actividad y «Resource Manager CPU Throttling» con el 24,99 % (`20261206T231056Z_C17_diagnosticar.txt`). Ninguno podía decir por qué: ADDM proponía el SQL Tuning Advisor, pero la causa estaba en el plan, un TABLE ACCESS FULL de PEDIDO (plan 2571571058, guardado en AWR, `20261206T231307Z_C17_observar.txt`) por la conversión TO_NUMBER del código postal que vi en C07. El único cambio fue el despliegue: la web llama a `buscar_cp_v2(TO_CHAR(:cp))`, con el parámetro VARCHAR2 (`20261206T231057Z_C17_solucionar.txt`). No toqué ni índices ni estadísticas. En `observar`, V1 sale con 69,92 ms y 5255 lecturas por ejecución, y V2 con 0,55 ms y 94.
+
 ## Parte F · C18 · SQL Plan Management
+
 1. PLAN_HASH_VALUE y lecturas del lunes, del martes y con la línea base.
+
+   El lunes, con el histograma de ESTADO, el informe de pendientes usó el plan 1767728868 (INDEX RANGE SCAN de IX_T6_PED_ESTADO), con 220 lecturas por ejecución y 4,8 ms. El martes, después de que la recogida nocturna quitara el histograma (METHOD_OPT = FOR ALL COLUMNS SIZE 1), el mismo SQL_ID `8hn59jfgw00y7` cambió al plan 2571571058 (TABLE ACCESS FULL), con 5264 lecturas y 20,3 ms (`20261206T225546Z_C18_provocar.txt`, `20261206T225548Z_C18_entender.txt`). Cargué el plan del lunes desde el AWR de la PDB (instantáneas 5 a 6) con DBMS_SPM.LOAD_PLANS_FROM_AWR como línea base aceptada, SQL_PLAN_0a27u7nan424ba00b9863. Con ella, y sin tocar las estadísticas del martes, el informe volvió al plan 1767728868 con 196 lecturas y 7,6 ms (`20261206T225553Z_C18_solucionar.txt`, `20261206T225555Z_C18_validar.txt`).
+
 2. ¿Qué hizo la evolución con el plan nuevo y por qué? ¿Qué queda pendiente para que no vuelva a pasar?
+
+   El optimizador seguía queriendo el recorrido completo, y SPM lo guardó en la historia del plan como SQL_PLAN_0a27u7nan424b95a18d93 (AUTO-CAPTURE), sin aceptar. La evolución ejecutó los dos planes y lo rechazó: verificado en 0,231 s, «failed the benefit criterion» porque era 0,138 veces peor que el de la línea base, así que siguió con ACC = NO (`20261206T225557Z_C18_observar.txt`). SPM solo acepta un plan nuevo si demuestra que es mejor. Queda pendiente arreglar la causa: la preferencia METHOD_OPT de PEDIDO, FOR ALL COLUMNS SIZE 1, que hace que la tarea nocturna borre el histograma de ESTADO. Hay que cambiarla para que recoja histograma en ESTADO (ciclo de C13, runbook RB-2). SPM da tiempo, pero no arregla las estadísticas.
 
 ## Parte G · Incidente 1 · INC-6NN
 - **Síntoma (con números):**
