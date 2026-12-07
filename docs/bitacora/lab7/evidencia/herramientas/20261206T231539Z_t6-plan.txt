@@ -1,0 +1,42 @@
+== EVIDENCIA alumno=E041 hora=2026-12-06T23:15:38Z origen=t6/plan
+== EVIDENCIA contenedor=7c9cc2a9369b dbid=1518998245 arranque=2026-12-06T22:42:13 scn=2159194
+== 1 · Hijos del cursor 1d7bj2bmw7j1c ==
+
+      HIJO  PLAN_HASH       EJEC    MS_EJEC  GETS_EJEC BSEN BAWR
+---------- ---------- ---------- ---------- ---------- ---- ----
+BASELINE
+--------------------------------------------------------------------------------------------------------------------------------
+         0 2571571058          3       58.9       6160 Y    N
+SQL_PLAN_6jv11k80dz3z995a18d93
+
+== 2 · Plan real (ALLSTATS LAST) con predicados y variables de enlace observadas ==
+
+PLAN_TABLE_OUTPUT
+---------------------------------------------------------------------------------------------------------------------------------------------------------------------
+SQL_ID  1d7bj2bmw7j1c, child number 0
+-------------------------------------
+SELECT /* t6_inc607_historial */ COUNT(*), SUM(p.importe) FROM
+t6.pedido p WHERE p.id_cliente = :c
+
+Plan hash value: 2571571058
+
+-----------------------------------------------------------
+| Id  | Operation          | Name   | E-Rows | Cost (%CPU)|
+-----------------------------------------------------------
+|   0 | SELECT STATEMENT   |        |        |  1449 (100)|
+|   1 |  SORT AGGREGATE    |        |      1 |            |
+|*  2 |   TABLE ACCESS FULL| PEDIDO |     10 |  1449   (1)|
+-----------------------------------------------------------
+
+Peeked Binds (identified by position):
+--------------------------------------
+
+   1 - (NUMBER): 4977
+
+Predicate Information (identified by operation id):
+---------------------------------------------------
+
+   2 - filter("P"."ID_CLIENTE"=:C)
+
+== 3 · Historia del plan en AWR (si la sentencia llegó a una instantánea) ==
+-- ¿Dos plan_hash distintos para el mismo SQL_ID? El plan ha cambiado: playbook PB-3.

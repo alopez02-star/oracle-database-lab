@@ -112,29 +112,35 @@ CÓMO SE RELLENA
 
    El optimizador seguía queriendo el recorrido completo, y SPM lo guardó en la historia del plan como SQL_PLAN_0a27u7nan424b95a18d93 (AUTO-CAPTURE), sin aceptar. La evolución ejecutó los dos planes y lo rechazó: verificado en 0,231 s, «failed the benefit criterion» porque era 0,138 veces peor que el de la línea base, así que siguió con ACC = NO (`20261206T225557Z_C18_observar.txt`). SPM solo acepta un plan nuevo si demuestra que es mejor. Queda pendiente arreglar la causa: la preferencia METHOD_OPT de PEDIDO, FOR ALL COLUMNS SIZE 1, que hace que la tarea nocturna borre el histograma de ESTADO. Hay que cambiarla para que recoja histograma en ESTADO (ciclo de C13, runbook RB-2). SPM da tiempo, pero no arregla las estadísticas.
 
-## Parte G · Incidente 1 · INC-6NN
-- **Síntoma (con números):**
-- **Playbook y pasos seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita):**
+## Parte G · Incidente 1 · INC-605
+- **Síntoma (con números):** el informe de cestas abandonadas (`SELECT COUNT(*), SUM(p.importe) FROM t6.cesta k JOIN t6.pedido p ...`) unía con NESTED LOOPS por PK_T6_PEDIDO, con 203 097 lecturas por ejecución y 95,6 ms (SQL_ID `1zm55dbg20au7`, plan 470663276). El optimizador estimaba 100 cestas (`20261206T231441Z_t6-plan.txt`). `verificar` daba FALLO: 100 filas en las estadísticas de CESTA frente a 191 100 reales (`20261206T231428Z_INC-605_verificar.txt`).
+- **Playbook y pasos seguidos (herramientas y vistas):** PB-3 «El plan cambió». Paso 2, `t6 estad CESTA` (DBA_TAB_STATISTICS, DBA_TAB_MODIFICATIONS, preferencias): NUM_ROWS = 100, STALE = YES, 191 000 inserciones desde la última recogida y **LOCKED = ALL** (`20261206T231432Z_t6-estad.txt`). `t6 top` no lo sacaba porque el informe aún no había corrido; con el SQL_ID del informe, `t6 plan` dio E-Rows = 100 en CESTA y el NESTED LOOPS (`20261206T231441Z_t6-plan.txt`).
+- **Causa raíz:** CESTA es una tabla de trabajo que tiene las estadísticas bloqueadas desde que tenía 100 filas. La carga de anoche metió 191 000, pero ni la carga recogió ni la tarea automática puede hacerlo: la tarea salta las tablas con estadísticas bloqueadas. Con 100 filas estimadas, un bucle anidado por cada cesta parece barato.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** en sqlplus como SYSDBA, en FREEPDB1: `EXEC DBMS_STATS.GATHER_TABLE_STATS('T6', 'CESTA', force => TRUE)`. Con eso las estadísticas pasaron a 191 100 filas, pero el informe seguía con el cursor viejo (FALLO en el método de unión, `20261206T231453Z_INC-605_verificar.txt`): la recogida por defecto invalida los cursores poco a poco (AUTO_INVALIDATE). Repetí con `EXEC DBMS_STATS.GATHER_TABLE_STATS('T6', 'CESTA', force => TRUE, no_invalidate => FALSE)`. `force => TRUE` recoge sin quitar el bloqueo (RB-2, paso 6): la tabla sigue protegida, pero ahora con estadísticas representativas. Después, HASH JOIN con dos recorridos completos, 5852 lecturas por ejecución en lugar de 203 097 (`20261206T231509Z_t6-plan.txt`). La primera ejecución tardó 140,6 ms, y la mejora está en las lecturas, no en ese primer tiempo.
+- **Verificación (archivo de evidencia con todo OK):** `20261206T231505Z_INC-605_verificar.txt`: estadísticas de CESTA, 191 100 frente a 191 100 reales; el informe une con HASH JOIN. INFO: el bloqueo sigue en ALL, y es válido porque ahora las estadísticas están al día.
+- **Prevención (qué evitaría que se repita):** la tarea automática nunca arreglará una tabla bloqueada. El proceso de carga nocturna debe recoger al terminar, con `GATHER_TABLE_STATS('T6', 'CESTA', force => TRUE, no_invalidate => FALSE)`, o la tabla debe desbloquearse si su volumen ya no cambia de golpe. Y vigilar, en `t6 estad` o DBA_TAB_STATISTICS, las tablas con STALE = YES y STATTYPE_LOCKED a la vez.
 
-## Parte G · Incidente 2 · INC-6NN
-- **Síntoma (con números):**
-- **Playbook y pasos seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita):**
+## Parte G · Incidente 2 · INC-607
+- **Síntoma (con números):** el historial de pedidos de un cliente (`SELECT /* t6_inc607_historial */ COUNT(*), SUM(p.importe) FROM t6.pedido p WHERE p.id_cliente = :c`, SQL_ID `1d7bj2bmw7j1c`) hacía 6160 lecturas y 58,9 ms por ejecución, con TABLE ACCESS FULL de PEDIDO (plan 2571571058) para buscar unos 10 pedidos del cliente 4977 (`20261206T231539Z_t6-plan.txt`, `20261206T231531Z_INC-607_verificar.txt`).
+- **Playbook y pasos seguidos (herramientas y vistas):** PB-3, paso 4 («¿Hay SPM o perfiles?»). `t6 spm lista inc607` (DBA_SQL_PLAN_BASELINES) encontró una línea base `SQL_PLAN_6jv11k80dz3z995a18d93` con ENA = YES, ACC = YES y **FIX = YES**, origen MANUAL-LOAD-FROM-CURSOR-CACHE (`20261206T231537Z_t6-spm.txt`). `t6 plan 1d7bj2bmw7j1c` mostraba el hijo con esa línea base y el recorrido completo, aunque el optimizador estimaba solo 10 filas (E-Rows = 10) (`20261206T231539Z_t6-plan.txt`). `t6 indices PEDIDO` confirmó que IX_T6_PED_CLIENTE está VALID y VISIBLE, con 100 816 claves distintas (`20261206T231540Z_t6-indices.txt`).
+- **Causa raíz:** alguien cargó en SPM el plan de recorrido completo y lo **fijó** (FIXED = YES) sin medirlo. Con una línea base fija, el optimizador está obligado a usar ese plan aunque sepa que hay uno mejor: el índice «perfecto» no bastaba porque SPM ni siquiera dejaba que se considerara. Es el antipatrón del RB-4.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** en sqlplus como SYSDBA, en FREEPDB1: `DECLARE n PLS_INTEGER; BEGIN n := DBMS_SPM.DROP_SQL_PLAN_BASELINE(sql_handle => 'SQL_68ec219200df8fe9', plan_name => 'SQL_PLAN_6jv11k80dz3z995a18d93'); END;`. Es la marcha atrás del RB-4 y el cambio mínimo: sin la línea base mala, el optimizador vuelve a elegir con las estadísticas, que están bien. No toqué ni el índice ni las estadísticas. Después, INDEX RANGE SCAN de IX_T6_PED_CLIENTE (plan 3753295838), 6 lecturas y 0,8 ms por ejecución (`20261206T231557Z_t6-plan.txt`).
+- **Verificación (archivo de evidencia con todo OK):** `20261206T231552Z_INC-607_verificar.txt`: no queda ninguna línea base FIXED activa; el historial usa el índice por ID_CLIENTE; 6 lecturas por historial, frente a las 6160 de antes.
+- **Prevención (qué evitaría que se repita):** no fijar nunca (FIXED = YES) un plan sin medirlo frente al del optimizador. Un plan se carga como aceptado sin fijar, y los nuevos se evolucionan con `t6 spm evolucionar`, que solo los acepta si son mejores (C18). Antes de tocar índices o estadísticas, revisar la sección Note del plan y `t6 spm lista`.
 
-## Parte G · Incidente 3 · INC-6NN
-- **Síntoma (con números):**
-- **Playbook y pasos seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita):**
+## Parte G · Incidente 3 · INC-608
+- **Síntoma (con números):** el informe de pedidos en estado 'P' (el valor de mi semilla), `SELECT COUNT(*), SUM(importe), MAX(fecha_pedido) FROM t6.pedido WHERE estado = 'P'`, recorría la tabla entera tras la recogida nocturna. El optimizador estimaba 250 000 filas y hay 20 000 (`20261206T231617Z_INC-608_verificar.txt`).
+- **Playbook y pasos seguidos (herramientas y vistas):** PB-3, paso 2 («¿Cambiaron las estadísticas?»). `t6 estad PEDIDO` (DBA_TAB_COL_STATISTICS, DBA_TAB_STATS_HISTORY, preferencias): la recogida de las 23:16:12 dejó ESTADO con 4 valores distintos, DENSITY 0,25 y **HISTOGRAM = NONE**. En las preferencias que usará la próxima recogida, **METHOD_OPT = FOR ALL COLUMNS SIZE 1** (`20261206T231623Z_t6-estad.txt`). Sin histograma, estado = 'P' se estima en 1/4 de 1 000 000 = 250 000, y el recorrido completo parece mejor que el índice (lo mismo que vi en C18).
+- **Causa raíz:** la preferencia de tabla METHOD_OPT = FOR ALL COLUMNS SIZE 1 prohíbe los histogramas, así que cada recogida, la nocturna incluida, borra el de ESTADO, que tiene una distribución muy desigual. Restaurar las estadísticas de ayer solo arreglaría hoy: mañana se repetiría.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** en sqlplus como SYSDBA, en FREEPDB1, con el RB-2:
+  1. `EXEC DBMS_STATS.SET_TABLE_PREFS('T6', 'PEDIDO', 'METHOD_OPT', 'FOR ALL COLUMNS SIZE 1 FOR COLUMNS SIZE 254 ESTADO')`. Es la causa: solo ESTADO tiene histograma y el resto de columnas sigue como estaba.
+  2. `EXEC DBMS_STATS.SET_TABLE_PREFS('T6', 'PEDIDO', 'PUBLISH', 'FALSE')` y `EXEC DBMS_STATS.GATHER_TABLE_STATS('T6', 'PEDIDO', no_invalidate => FALSE)`.
+  3. Prueba solo en mi sesión: con las publicadas, EXPLAIN PLAN estimaba 250 000; con `ALTER SESSION SET optimizer_use_pending_statistics = TRUE`, 20 000 y TABLE ACCESS BY INDEX ROWID BATCHED.
+  4. `EXEC DBMS_STATS.PUBLISH_PENDING_STATS('T6', 'PEDIDO', no_invalidate => FALSE)` y `EXEC DBMS_STATS.SET_TABLE_PREFS('T6', 'PEDIDO', 'PUBLISH', 'TRUE')`.
+
+  Después, ESTADO tiene un histograma FREQUENCY de 4 cubos, y las preferencias quedan en PUBLISH = TRUE y en el METHOD_OPT nuevo (`20261206T231652Z_t6-estad.txt`).
+- **Verificación (archivo de evidencia con todo OK):** `20261206T231646Z_INC-608_verificar.txt`: estimación para estado = 'P' de 20 000 filas, con 20 000 reales; ESTADO tiene histograma FREQUENCY; la próxima recogida lo conservará (METHOD_OPT = FOR ALL COLUMNS SIZE 1 FOR COLUMNS SIZE 254 ESTADO).
+- **Prevención (qué evitaría que se repita):** el histograma queda fijado en la preferencia de la tabla, así que la tarea nocturna lo vuelve a recoger. Además, revisar las preferencias de tabla (DBMS_STATS.GET_PREFS o `t6 estad`) cuando cambie un plan tras un mantenimiento, y proteger con SPM los informes críticos (C18) para tener margen mientras se arregla la causa.
 
 ## Parte H · Reflexión
 1. De todo el laboratorio, ¿qué cambio dio más mejora por menos riesgo? Justifícalo con tus números.
