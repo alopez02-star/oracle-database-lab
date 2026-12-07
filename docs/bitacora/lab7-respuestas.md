@@ -143,5 +143,12 @@ CÓMO SE RELLENA
 - **Prevención (qué evitaría que se repita):** el histograma queda fijado en la preferencia de la tabla, así que la tarea nocturna lo vuelve a recoger. Además, revisar las preferencias de tabla (DBMS_STATS.GET_PREFS o `t6 estad`) cuando cambie un plan tras un mantenimiento, y proteger con SPM los informes críticos (C18) para tener margen mientras se arregla la causa.
 
 ## Parte H · Reflexión
+
 1. De todo el laboratorio, ¿qué cambio dio más mejora por menos riesgo? Justifícalo con tus números.
+
+   Pasar el código postal como texto en la búsqueda (C07 y C17). Fue un único cambio en la llamada de la aplicación, `buscar_cp_v2(TO_CHAR(:cp))`: sin índices nuevos, sin estadísticas ni parámetros, y con marcha atrás inmediata, que es volver a desplegar la V1. Con la misma carga de 3 sesiones durante 120 s, la p95 bajó de 82 a 1,02 ms, las lecturas por búsqueda de 5255 a 94 y las búsquedas atendidas subieron de 3909 a 32 130 (`20261206T231306Z_C17_validar.txt`). En C07 ya se veía: 5259 frente a 95 lecturas y una p95 de 67,8 frente a 1,5 ms (`20261206T224901Z_C07_validar.txt`). Otros cambios mejoraron mucho, como el HASH JOIN de C12, con 212 257 frente a 5907 lecturas, pero tocaban estadísticas que afectan a todas las sentencias de la tabla. Este solo afecta a una sentencia, y el índice que necesitaba ya existía.
+
 2. Un caso no evaluable (sin ★) que hayas hecho y qué aprendiste de él (opcional, cuenta para la certificación).
+
+   No hice ningún caso sin estrella en este laboratorio.
+

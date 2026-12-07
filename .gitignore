@@ -5,3 +5,6 @@ CLAUDE.md
 AGENTS.md
 .cursor/
 scripts/t6/salidas/
+
+# Lab 7: PFILE de evidencias antiguas fuera de Git (09-verificacion-final)
+*.ora
