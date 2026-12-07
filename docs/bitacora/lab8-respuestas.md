@@ -128,21 +128,21 @@ CÓMO SE RELLENA
 
    El INSERT de 20000 filas en la tabla temporal generó 124776 bytes de redo con TEMP_UNDO_ENABLED = FALSE y 280 bytes con TRUE, porque con TRUE el undo de la tabla temporal va a TEMP y no necesita redo. Al poner UNDO_TABLESPACE = UNDO_L8B, los 10 segmentos de UNDOTBS1 pasaron a OFFLINE y los 10 de UNDO_L8B a ONLINE. El viejo pasó directamente a OFFLINE y no a PENDING OFFLINE porque no tenía transacciones activas; solo hay un undo activo por PDB. Evidencia: `20261207T151303Z_C15_diagnosticar.txt`.
 
-## Parte D · Incidente 1 · INC-8NN
-- **Síntoma (con números):**
-- **Pasos del PB-8 seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita) y qué precio aceptas:**
+## Parte D · Incidente 1 · INC-806
+- **Síntoma (con números):** tres ingresos simultáneos de 100 € sobre 1000 en la cuenta 441 dejaron el saldo en 1100 en lugar de 1300, sin ningún error ni espera. La primera verificación dio FALLO: «hay '1100', se esperaba '1300'» (`docs/bitacora/lab8/evidencia/incidentes/20261207T151413Z_INC-806_romper.txt` y `20261207T151417Z_INC-806_verificar.txt`).
+- **Pasos del PB-8 seguidos (herramientas y vistas):** en el paso 0 lo clasifiqué como D (resultado incorrecto sin error). Con `t8 bloqueos` el árbol salió vacío y en V$SESSION había 0 sesiones de U8 en `enq: TX`, así que no era un bloqueo. En D.1 leí el código de U8.INGRESAR en DBA_SOURCE: la línea 4 lee el saldo sin FOR UPDATE, la 5 hace 1 s de validaciones y la 6 escribe `saldo = v_saldo + p_importe`. ORA_ROWSCN de la cuenta 441 era 4196957, el último ingreso que «ganó».
+- **Causa raíz:** una actualización perdida (8.3.3). El procedimiento lee, calcula fuera y escribe un valor absoluto con un hueco de 1 s en medio: las tres ejecuciones leyeron 1000 y las tres escribieron 1100, y cada una pisó a la anterior.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** `CREATE OR REPLACE PROCEDURE u8.ingresar` igual que estaba, cambiando solo la línea 4 a `SELECT saldo INTO v_saldo FROM u8.cuenta WHERE id_cuenta = p_cuenta FOR UPDATE;` (quedó VALID). Elegí el bloqueo pesimista porque el hueco son validaciones (antifraude, límites) que deciden con el saldo leído; con un UPDATE atómico esas validaciones no verían el valor bueno, y el optimista o SERIALIZABLE obligarían a la aplicación a reintentar (0 filas u ORA-08177).
+- **Verificación (archivo de evidencia con todo OK):** `docs/bitacora/lab8/evidencia/incidentes/20261207T151450Z_INC-806_verificar.txt`: los tres ingresos simultáneos dejan la cuenta 441 en 1300.
+- **Prevención (qué evitaría que se repita) y qué precio aceptas:** revisar en el código cualquier «leer y luego escribir» sobre la misma fila y exigir FOR UPDATE o una escritura relativa (`saldo = saldo + x`), y probar los procedimientos de dinero con varias sesiones a la vez y no solo con una. El precio que acepto es que los ingresos a la misma cuenta se serializan: cada uno espera al anterior (unos 3 s para tres ingresos, por el segundo de validaciones).
 
-## Parte D · Incidente 2 · INC-8NN
-- **Síntoma (con números):**
-- **Pasos del PB-8 seguidos (herramientas y vistas):**
-- **Causa raíz:**
-- **Arreglo aplicado (órdenes exactas) y por qué ese:**
-- **Verificación (archivo de evidencia con todo OK):**
-- **Prevención (qué evitaría que se repita) y qué precio aceptas:**
+## Parte D · Incidente 2 · INC-808
+- **Síntoma (con números):** `SELECT COUNT(*) FROM u8.v_campana` devolvía 0 sin ningún error desde que se añadió una fila a U8.SEGMENTO_VETADO; el segmento vetado del trimestre es ESTANDAR. La primera verificación dio FALLO: «hay '0', se esperaba '600'» (`docs/bitacora/lab8/evidencia/incidentes/20261207T151456Z_INC-808_romper.txt` y `20261207T151457Z_INC-808_verificar.txt`).
+- **Pasos del PB-8 seguidos (herramientas y vistas):** en el paso 0 lo clasifiqué como D (resultado incorrecto sin error). En D.1 leí la vista en DBA_VIEWS: `... WHERE segmento NOT IN (SELECT segmento FROM u8.segmento_vetado)`. En SEGMENTO_VETADO había 2 filas: ESTANDAR y un NULL. Los clientes eran 1200 ESTANDAR, 600 PREMIUM y 200 sin segmento. Comparé las dos formas: con NOT IN salían 0 y con NOT EXISTS (y segmento no nulo), 600.
+- **Causa raíz:** la lógica de tres valores (8.1.1). `segmento NOT IN ('ESTANDAR', NULL)` equivale a `segmento <> 'ESTANDAR' AND segmento <> NULL`, y la comparación con NULL es UNKNOWN, así que la condición nunca es TRUE para ningún cliente y la vista sale vacía.
+- **Arreglo aplicado (órdenes exactas) y por qué ese:** `CREATE OR REPLACE VIEW u8.v_campana AS SELECT c.id_cliente, c.nombre FROM u8.cliente c WHERE c.segmento IS NOT NULL AND NOT EXISTS (SELECT 1 FROM u8.segmento_vetado v WHERE v.segmento = c.segmento);` (quedó VALID, 600 filas). No borré el NULL porque el dato es de Marketing y lo usa para otra cosa. NOT EXISTS no tiene el problema porque busca, para cada cliente, si existe una fila vetada igual a su segmento: la fila NULL nunca es igual a nada, así que no veta a nadie, en lugar de anularlo todo. El `IS NOT NULL` deja fuera a los clientes sin segmento, como confirmó Marketing.
+- **Verificación (archivo de evidencia con todo OK):** `docs/bitacora/lab8/evidencia/incidentes/20261207T151516Z_INC-808_verificar.txt`: 600 clientes en la campaña y la lista de vetados conserva su NULL.
+- **Prevención (qué evitaría que se repita) y qué precio aceptas:** no usar NOT IN con una subconsulta sobre una columna que admite NULL; usar NOT EXISTS por norma y decidir de forma explícita qué pasa con los NULL. El precio es que la regla de los clientes sin segmento queda escrita en la vista: si Marketing cambia de criterio hay que cambiar la vista, y la consulta es algo más larga de leer.
 
 ## Parte E · Reflexión
 1. De los once casos ★, ¿cuál se parece más a algo que hayas visto en una aplicación real o en tus prácticas? ¿Qué harías distinto ahora?
