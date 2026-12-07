@@ -1,0 +1,25 @@
+== EVIDENCIA alumno=E041 hora=2026-12-06T23:10:52Z origen=t6/C17_entender
+== EVIDENCIA contenedor=7c9cc2a9369b dbid=1518998245 arranque=2026-12-06T22:42:13 scn=2151751
+
+SYS@FREE> ALTER SESSION SET CONTAINER = FREEPDB1;
+
+Session altered.
+
+SYS@FREE> SET ECHO OFF
+
+ETQ        LLAMADAS LLAMADAS_SEG_SESION     P50_MS     P95_MS SLO
+-------- ---------- ------------------- ---------- ---------- ----------------
+C17_V1         3909                10.9         59         82 INCUMPLE (< 20)
+
+1 row selected.
+
+ETQ         SNAP_ID HORA
+-------- ---------- --------
+V1_INI           14 23:08:46
+V1_FIN           15 23:10:49
+
+2 rows selected.
+
+-- Lectura: el ticket dice «va lenta»; la telemetría lo convierte en un número que se puede comparar después:
+-- la p95 incumple el SLO. Y tenemos un intervalo AWR que cubre exactamente la carga (las dos instantáneas).
+-- Lo mismo con la caja de herramientas:   t6 awr lista

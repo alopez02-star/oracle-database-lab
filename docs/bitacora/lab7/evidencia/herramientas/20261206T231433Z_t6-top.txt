@@ -1,0 +1,12 @@
+== EVIDENCIA alumno=E041 hora=2026-12-06T23:14:33Z origen=t6/top
+== EVIDENCIA contenedor=7c9cc2a9369b dbid=1518998245 arranque=2026-12-06T22:42:13 scn=2159035
+== Top 5 sentencias por elapsed (filtro: -) ==
+
+SQL_ID         PLAN_HASH       EJEC SEG_TOTAL    MS_EJEC  GETS_EJEC FILAS_EJEC TEXTO
+------------- ---------- ---------- --------- ---------- ---------- ---------- ------------------------------------------
+53mx77snb43uw 2982358210      76739      38.7        0.5         95          1 SELECT /*+ t6_cp_v2 */ COUNT(*), SUM(IMPOR
+b881wb311grva          0      80994       6.6        0.1          1          1 INSERT INTO T6.APP_LOG (ETQ, MS) VALUES (:
+121ffmrc95v7g 2007068531       2432       1.4        0.6          7          1 select i.obj#,i.ts#,i.file#,i.block#,i.int
+bxu1s25bf60rv          0          1       0.9      887.2      56607          1 begin prvt_hdm.execute_manual_actions( :db
+6xvp6nxs4a9n4 3523134145         22       0.7       30.0         10          1 select nvl(sum(space),0) from recyclebin$
+-- Siguiente paso: «t6 plan SQL_ID» para ver el plan real de la que más pesa.

@@ -1,0 +1,45 @@
+== EVIDENCIA alumno=E041 hora=2026-12-06T23:16:51Z origen=t6/estad
+== EVIDENCIA contenedor=7c9cc2a9369b dbid=1518998245 arranque=2026-12-06T22:42:13 scn=2160221
+== 1 · Estadísticas de la tabla T6.PEDIDO ==
+
+TABLE_NAME           NUM_ROWS     BLOCKS AVG_ROW_LEN LAST_ANALYZED       STALE LOCKED
+------------------ ---------- ---------- ----------- ------------------- ----- ------
+PEDIDO                1000000       5312          32 2026-12-06 23:16:40 NO
+== 2 · Cambios desde la última recogida (DBA_TAB_MODIFICATIONS; obsoleta si pasan del 10 %) ==
+== 3 · Columnas: lo que sabe el optimizador de cada una ==
+
+COLUMN_NAME                    NUM_DISTINCT  NUM_NULLS   DENSITY    BUCKETS HISTOGRAM       LAST_ANALYZED
+------------------------------ ------------ ---------- --------- ---------- --------------- -------------------
+CANAL                                     3          0  0.333333          1 NONE            2026-12-06 23:16:40
+CODIGO_POSTAL                         11000          0  0.000091          1 NONE            2026-12-06 23:16:40
+ESTADO                                    4          0  0.000001          4 FREQUENCY       2026-12-06 23:16:40
+FECHA_PEDIDO                        1000000          0  0.000001          1 NONE            2026-12-06 23:16:40
+ID_CLIENTE                           100816          0  0.000010          1 NONE            2026-12-06 23:16:40
+ID_PEDIDO                           1000000          0  0.000001          1 NONE            2026-12-06 23:16:40
+IMPORTE                               49908          0  0.000020          1 NONE            2026-12-06 23:16:40
+== 4 · Extensiones (grupos de columnas y expresiones) ==
+== 5 · Estadísticas PENDIENTES (recogidas con PUBLISH = FALSE, aún sin publicar) ==
+== 6 · Historial: versiones anteriores que se pueden restaurar ==
+
+CUANDO
+-------------------
+2026-12-06 23:16:43
+2026-12-06 23:16:12
+2026-12-06 22:55:43
+2026-12-06 22:55:32
+2026-12-06 22:50:09
+== 7 · Preferencias que usará la próxima recogida ==
+
+PREFERENCIA
+-------------
+VALOR
+----------------------------------------------------------------------------------------------------------------------------------
+PUBLISH
+TRUE
+
+METHOD_OPT
+FOR ALL COLUMNS SIZE 1 FOR COLUMNS SIZE 254 ESTADO
+
+STALE_PERCENT
+10
+
