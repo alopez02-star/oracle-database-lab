@@ -1,0 +1,7 @@
+== EVIDENCIA alumno=E041 hora=2026-12-07T15:13:09Z origen=t8/C15_validar
+== EVIDENCIA contenedor=7c9cc2a9369b dbid=1518998245 arranque=2026-12-07T15:12:43 scn=4196810
+
+==================== C15 · validar · los movimientos de la cuenta 77 y el undo de la PDB ====================
+OK    movimientos de la cuenta 77 (los que había antes del DELETE) (20)
+OK    undo de la PDB en UNDOTBS1 (1)
+OK    tablespace de prueba UNDO_L8B borrado (0)

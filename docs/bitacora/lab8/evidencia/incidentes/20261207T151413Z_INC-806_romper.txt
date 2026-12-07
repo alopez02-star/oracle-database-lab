@@ -1,0 +1,5 @@
+== EVIDENCIA alumno=E041 hora=2026-12-07T15:14:13Z origen=t8/INC-806_romper
+== EVIDENCIA contenedor=7c9cc2a9369b dbid=1518998245 arranque=2026-12-07T15:12:43 scn=4196925
+== INC-806 · romper · alumno E041 · semilla 41
+Tres ingresos de 100 sobre 1000 en la cuenta 441: saldo 1100 (debe ser 1300)
+Roto: el procedimiento U8.INGRESAR está en producción y la cuenta 441 no cuadra.
